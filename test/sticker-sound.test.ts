@@ -209,7 +209,7 @@ describe('sticker sound commands', () => {
   })
 
   it('alternates the gemidao versions per chat', () => {
-    expect([nextGemidaoIndex('a'), nextGemidaoIndex('a'), nextGemidaoIndex('a')]).toEqual([0, 1, 0])
+    expect([nextGemidaoIndex('a'), nextGemidaoIndex('a'), nextGemidaoIndex('a'), nextGemidaoIndex('a')]).toEqual([0, 1, 2, 0])
     expect(nextGemidaoIndex('b')).toBe(0)
   })
 

@@ -10,7 +10,7 @@ import { resolveAssetPath } from '../../utils/assets.js'
 import { joinAudioWithQuotedVisual, resetStickerMetadata, sendVisualWithAudio, soundServicesOf } from './sticker-sound.shared.js'
 
 /** Versoes do gemidao; o !gemidao alterna entre elas em cada chat. */
-const GEMIDAO_FILES = ['gemidao-1.ogg', 'gemidao-2.ogg']
+const GEMIDAO_FILES = ['gemidao-1.ogg', 'gemidao-2.ogg', 'gemidao-3.ogg']
 const OGG_OPUS = 'audio/ogg; codecs=opus'
 
 export const STICKER_SOUND_REPLYABLE_TYPE = 'sticker.sound'
