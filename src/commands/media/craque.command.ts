@@ -1,13 +1,12 @@
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { defineCommand } from '@deadbyte/runtime'
 import { mediaMessages } from '../../messages/media.messages.js'
 import { matchesCommandAlias } from '../../utils/commands.js'
 import { resolveAndProcessMedia, type MediaEditServices } from './media-edit.factory.js'
 import { reportCommandError } from '../../logging/trace.js'
+import { resolveAssetPath } from '../../utils/assets.js'
 
-const ASSET_PATH = join(fileURLToPath(import.meta.url), '..', '..', '..', 'assets', 'craque-do-jogo.png')
+const ASSET_PATH = resolveAssetPath('craque-do-jogo.png')
 
 export const craqueCommand = defineCommand({
   id: 'media.craque',

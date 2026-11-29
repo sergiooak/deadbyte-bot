@@ -1,6 +1,4 @@
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { defineCommand, type CommandContext } from '@deadbyte/runtime'
 import { stickerSoundMessages } from '../../messages/sticker-sound.messages.js'
 import type { BufferMedia } from '../../services/media/media.types.js'
@@ -8,9 +6,9 @@ import { getSoundSha256, isAudioMessageType, isVisualMessageType, readStickerExi
 import { downloadMessageMedia } from '../../whatsapp/media.mapper.js'
 import { matchesCommandAlias, matchesExplicitAlias } from '../../utils/commands.js'
 import { reportCommandError } from '../../logging/trace.js'
+import { resolveAssetPath } from '../../utils/assets.js'
 import { joinAudioWithQuotedVisual, resetStickerMetadata, sendVisualWithAudio, soundServicesOf } from './sticker-sound.shared.js'
 
-const ASSETS_DIR = join(fileURLToPath(import.meta.url), '..', '..', '..', 'assets')
 /** Versoes do gemidao; o !gemidao alterna entre elas em cada chat. */
 const GEMIDAO_FILES = ['gemidao-1.ogg', 'gemidao-2.ogg']
 const OGG_OPUS = 'audio/ogg; codecs=opus'
@@ -33,7 +31,7 @@ export function nextGemidaoIndex(chatId: string, total = GEMIDAO_FILES.length): 
 function loadGemidao(chatId: string): Promise<BufferMedia> {
   const file = GEMIDAO_FILES[nextGemidaoIndex(chatId)]!
   if (!gemidaoCache.has(file)) {
-    gemidaoCache.set(file, readFile(join(ASSETS_DIR, file)).then((buffer) => ({ buffer, mimeType: OGG_OPUS, filename: 'gemidao.ogg' })))
+    gemidaoCache.set(file, readFile(resolveAssetPath(file)).then((buffer) => ({ buffer, mimeType: OGG_OPUS, filename: 'gemidao.ogg' })))
   }
   return gemidaoCache.get(file)!
 }
