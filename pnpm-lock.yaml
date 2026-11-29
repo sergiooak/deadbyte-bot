@@ -66,8 +66,8 @@ importers:
         specifier: ^1.15.0
         version: 1.17.5
       whatsapp-web.js:
-        specifier: github:sergiooak/whatsapp-web.js#integration/deadbyte
-        version: https://codeload.github.com/sergiooak/whatsapp-web.js/tar.gz/a546db77b7c8c166bb37e5f82c6cefd19f377c1c(typescript@5.9.3)
+        specifier: github:sergiooak/whatsapp-web.js#main
+        version: https://codeload.github.com/sergiooak/whatsapp-web.js/tar.gz/b0cb39f83fdf0a1bdb6f858b3949ffc9fe2aab90(typescript@5.9.3)
       zod:
         specifier: ^3.25.76
         version: 3.25.76
@@ -2978,8 +2978,8 @@ packages:
   webidl-conversions@3.0.1:
     resolution: {integrity: sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ==}
 
-  whatsapp-web.js@https://codeload.github.com/sergiooak/whatsapp-web.js/tar.gz/a546db77b7c8c166bb37e5f82c6cefd19f377c1c:
-    resolution: {gitHosted: true, integrity: sha512-JAZfFguDvqCjFBfcXrfajJCrEFyA5Ad4PROPSGGHtWhyha09Ceu7kaYKPwo0KOBfpLs6dz0OSEPsP8DBHdvquQ==, tarball: https://codeload.github.com/sergiooak/whatsapp-web.js/tar.gz/a546db77b7c8c166bb37e5f82c6cefd19f377c1c}
+  whatsapp-web.js@https://codeload.github.com/sergiooak/whatsapp-web.js/tar.gz/b0cb39f83fdf0a1bdb6f858b3949ffc9fe2aab90:
+    resolution: {gitHosted: true, integrity: sha512-Vq5xXYN7GR7LhrPS6WcMPxI9QLhMJt1KGmxad4lCwMjehxlIgvyZSdpZhyyHGe/fGH/rPTYpAhhJxODoPJL31g==, tarball: https://codeload.github.com/sergiooak/whatsapp-web.js/tar.gz/b0cb39f83fdf0a1bdb6f858b3949ffc9fe2aab90}
     version: 1.34.8
     engines: {node: '>=18.0.0'}
 
@@ -5759,7 +5759,7 @@ snapshots:
 
   webidl-conversions@3.0.1: {}
 
-  whatsapp-web.js@https://codeload.github.com/sergiooak/whatsapp-web.js/tar.gz/a546db77b7c8c166bb37e5f82c6cefd19f377c1c(typescript@5.9.3):
+  whatsapp-web.js@https://codeload.github.com/sergiooak/whatsapp-web.js/tar.gz/b0cb39f83fdf0a1bdb6f858b3949ffc9fe2aab90(typescript@5.9.3):
     dependencies:
       fluent-ffmpeg: 2.1.3
       mime: 3.0.0
