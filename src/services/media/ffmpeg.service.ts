@@ -7,6 +7,13 @@ import ffprobeStatic from 'ffprobe-static'
 import sharp from 'sharp'
 import { setAnimationFrames, type RawFrames } from './webp-animation.js'
 
+/**
+ * Esforco de compactacao do libwebp (0 a 6; o padrao do ffmpeg e 4).
+ * Nao muda a qualidade (isso e o -q:v), so o quanto ele tenta espremer o arquivo.
+ * Medido num video de celular (7 s, 512 px): nivel 4 = 2,6 s / 610 KB; nivel 2 = 1,0 s / 650 KB.
+ */
+const WEBP_COMPRESSION_LEVEL = '2'
+
 export type RenderVideoOptions = {
   size: number
   fit: 'contain' | 'cover' | 'stretch'
@@ -119,7 +126,7 @@ export class FfmpegService {
             `scale=${size}:${size}:force_original_aspect_ratio=decrease,pad=${size}:${size}:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba,setsar=1`
           )
           .outputOptions([
-            '-vcodec', 'libwebp',
+            '-vcodec', 'libwebp', '-compression_level', WEBP_COMPRESSION_LEVEL,
             '-lossless', '0',
             '-q:v', String(options.quality),
             '-loop', '0',
@@ -159,6 +166,35 @@ export class FfmpegService {
           .on('error', (error: Error) => reject(error))
       })
       return await readFile(outputPath)
+    } finally {
+      await rm(dir, { force: true, recursive: true })
+    }
+  }
+
+  /**
+   * Trilha de audio de um video, ja no formato de figurinha com som (OGG Opus mono, 48 kHz).
+   * Devolve undefined quando o video nao tem audio. Feito uma vez por comando: a inteira e a
+   * cortada usam o mesmo audio, e o video inteiro nao precisa ir para o navegador duas vezes.
+   */
+  async extractStickerAudio(input: Buffer, maxSeconds: number): Promise<Buffer | undefined> {
+    const dir = await mkdtemp(join(tmpdir(), 'deadbyte-sticker-audio-'))
+    const inputPath = join(dir, 'input')
+    const outputPath = join(dir, 'audio.ogg')
+    await writeFile(inputPath, input)
+    try {
+      const ok = await new Promise<boolean>((resolve) => {
+        ffmpeg(inputPath)
+          .duration(maxSeconds)
+          .outputOptions(['-vn', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '64k', '-map_metadata', '-1'])
+          .toFormat('ogg')
+          .save(outputPath)
+          .on('end', () => resolve(true))
+          // Sem trilha de audio o ffmpeg falha ("does not contain any stream"): video mudo
+          .on('error', () => resolve(false))
+      })
+      if (!ok) return undefined
+      const audio = await readFile(outputPath)
+      return audio.length > 0 ? audio : undefined
     } finally {
       await rm(dir, { force: true, recursive: true })
     }
@@ -249,7 +285,7 @@ export class FfmpegService {
             '[0:v][sub]overlay=0:H-h:format=auto[out]'
           ], 'out')
           .outputOptions([
-            '-vcodec', 'libwebp',
+            '-vcodec', 'libwebp', '-compression_level', WEBP_COMPRESSION_LEVEL,
             '-lossless', '0',
             '-q:v', '90',
             '-loop', '0',
@@ -279,7 +315,7 @@ export class FfmpegService {
             : 'hue=s=0'
         const cmd = ffmpeg(inputPath).videoFilter(filter)
         if (outputExt === 'mp4') cmd.outputOptions(['-c:v', 'libx264', '-movflags', '+faststart'])
-        if (outputExt === 'webp') cmd.outputOptions(['-vcodec', 'libwebp', '-lossless', '0', '-q:v', '90', '-loop', '0', '-an', '-vsync', '0'])
+        if (outputExt === 'webp') cmd.outputOptions(['-vcodec', 'libwebp', '-compression_level', WEBP_COMPRESSION_LEVEL, '-lossless', '0', '-q:v', '90', '-loop', '0', '-an', '-vsync', '0'])
         cmd.save(outputPath)
           .on('end', () => resolve())
           .on('error', (err: Error) => reject(err))
@@ -309,7 +345,7 @@ export class FfmpegService {
             `[0:v][ov]overlay=0:0:format=auto${finalFilter}[out]`,
           ], 'out')
         if (outputExt === 'mp4') cmd.outputOptions(['-c:v', 'libx264', '-movflags', '+faststart'])
-        if (outputExt === 'webp') cmd.outputOptions(['-vcodec', 'libwebp', '-lossless', '0', '-q:v', '90', '-loop', '0', '-an', '-vsync', '0'])
+        if (outputExt === 'webp') cmd.outputOptions(['-vcodec', 'libwebp', '-compression_level', WEBP_COMPRESSION_LEVEL, '-lossless', '0', '-q:v', '90', '-loop', '0', '-an', '-vsync', '0'])
         cmd.save(outputPath)
           .on('end', () => resolve())
           .on('error', (err: Error) => reject(err))
@@ -343,7 +379,7 @@ export class FfmpegService {
             `[0:v][ov]overlay=W-w:0:format=auto${finalFilter}[out]`,
           ], 'out')
         if (outputExt === 'mp4') cmd.outputOptions(['-c:v', 'libx264', '-movflags', '+faststart'])
-        if (outputExt === 'webp') cmd.outputOptions(['-vcodec', 'libwebp', '-lossless', '0', '-q:v', '90', '-loop', '0', '-an', '-vsync', '0'])
+        if (outputExt === 'webp') cmd.outputOptions(['-vcodec', 'libwebp', '-compression_level', WEBP_COMPRESSION_LEVEL, '-lossless', '0', '-q:v', '90', '-loop', '0', '-an', '-vsync', '0'])
         cmd.save(outputPath)
           .on('end', () => resolve())
           .on('error', (err: Error) => reject(err))
@@ -372,7 +408,7 @@ export class FfmpegService {
         ffmpeg(inputPath)
           .duration(options.maxSeconds)
           .outputOptions([
-            '-vcodec', 'libwebp',
+            '-vcodec', 'libwebp', '-compression_level', WEBP_COMPRESSION_LEVEL,
             '-lossless', '0',
             '-q:v', String(options.quality),
             '-loop', '0',

@@ -70,16 +70,24 @@ export function createStickerSoundHelpers(deps: StickerSoundContextDeps): Sticke
     })
   }
 
+  // Audio do video alvo, extraido uma vez so (a inteira e a cortada usam o mesmo)
+  let videoAudio: Promise<BufferMedia | null> | undefined
+  const resolveVideoAudio = () => {
+    videoAudio ??= (async () => {
+      const media = await deps.resolveTargetMedia()
+      if (!media?.mimeType.startsWith('video/')) return null
+      const ffmpeg = deps.services.ffmpeg as FfmpegService | undefined
+      const audio = await ffmpeg?.extractStickerAudio(media.buffer, stickerConfig.maxVideoSeconds)
+      return audio ? { buffer: audio, mimeType: 'audio/ogg; codecs=opus', filename: 'sticker-audio.ogg' } : null
+    })()
+    return videoAudio
+  }
+
   const resolveAutoAudio = async (): Promise<BufferMedia | null> => {
     // Figurinha com som que passa por fit, crop, steal etc. continua com som
     if (deps.rawTargetMessage.type === 'sticker') return (await resolveTargetStickerAudio()) ?? null
     if (!shouldKeepAudio()) return null
-    const media = await deps.resolveTargetMedia()
-    if (!media?.mimeType.startsWith('video/')) return null
-    const ffmpeg = deps.services.ffmpeg as FfmpegService | undefined
-    if (!ffmpeg || !(await ffmpeg.hasAudioStream(media.buffer))) return null
-    // O fork extrai e converte a trilha de audio do proprio video
-    return media
+    return resolveVideoAudio()
   }
 
   const replyWithStickerAudio = async (sticker: Buffer, audio: BufferMedia | null, mimeType = 'image/webp') => {

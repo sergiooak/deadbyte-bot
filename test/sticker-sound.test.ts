@@ -123,7 +123,7 @@ describe('createStickerSoundHelpers', () => {
     const sound = createStickerSoundHelpers({
       client: { sendMessage } as unknown as WhatsappClientLike,
       config: { commands: { 'sticker.create': { config: { keepAudio: options.keepAudio ?? true } } } } as unknown as ResolvedDeadByteConfig,
-      services: { ffmpeg: { hasAudioStream: async () => options.hasAudioStream ?? true } },
+      services: { ffmpeg: { extractStickerAudio: vi.fn(async () => ((options.hasAudioStream ?? true) ? Buffer.from('ogg') : undefined)) } },
       chatId: 'user@c.us',
       isGroup: false,
       senderId: 'user@c.us',
@@ -144,7 +144,9 @@ describe('createStickerSoundHelpers', () => {
     const video = { from: 'x', type: 'video', hasMedia: true }
     const on = helpers(video)
     await on.sound.replyWithSticker(Buffer.from('webp'))
+    await on.sound.replyWithSticker(Buffer.from('webp-crop'))
     expect(on.sendMessage.mock.calls[0][2]).toHaveProperty('stickerAudio')
+    expect(on.sendMessage.mock.calls[1][2]).toHaveProperty('stickerAudio')
 
     const off = helpers(video, { keepAudio: false })
     await off.sound.replyWithSticker(Buffer.from('webp'))

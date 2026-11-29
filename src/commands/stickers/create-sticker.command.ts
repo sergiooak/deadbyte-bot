@@ -202,30 +202,31 @@ export const createStickerCommand = defineCommand({
       const isDocument = DOCUMENT_TYPES.includes(ctx.targetMessage?.type ?? '')
       const isWebp = media.mimeType === 'image/webp'
 
-      const fitSticker = await services.stickers?.createSticker(media, groupMetadata, { ...options, fit: 'contain' })
-      if (!fitSticker) throw new Error('Sticker service is not available.')
+      const stickers = services.stickers
+      if (!stickers) throw new Error('Sticker service is not available.')
 
-      const fitBuffer = caption
-        ? await overlaySubtitle(caption, fitSticker.buffer)
-            .then(buf => services.stickers!.reapplyMetadata(buf, groupMetadata))
-            .catch(() => fitSticker.buffer)
-        : fitSticker.buffer
-      await ctx.replyWithSticker(fitBuffer, fitSticker.mimeType)
-
-      if (!isDocument && !isWebp) {
-        const square = await isSquareEnough(media, squareThreshold, services.ffmpeg)
-        if (!square) {
-          const cropSticker = await services.stickers?.createSticker(media, groupMetadata, { ...options, fit: 'cover' })
-          if (cropSticker) {
-            const cropBuffer = caption
-              ? await overlaySubtitle(caption, cropSticker.buffer)
-                  .then(buf => services.stickers!.reapplyMetadata(buf, groupMetadata))
-                  .catch(() => cropSticker.buffer)
-              : cropSticker.buffer
-            await ctx.replyWithSticker(cropBuffer, cropSticker.mimeType)
-          }
-        }
+      const build = async (fit: 'contain' | 'cover'): Promise<Buffer> => {
+        const sticker = await stickers.createSticker(media, groupMetadata, { ...options, fit })
+        if (!caption) return sticker.buffer
+        return overlaySubtitle(caption, sticker.buffer)
+          .then((buf) => stickers.reapplyMetadata(buf, groupMetadata))
+          .catch(() => sticker.buffer)
       }
+
+      // A inteira comeca ja; o teste de "e quadrado?" e a cortada rodam em paralelo com ela
+      const fitPromise = build('contain')
+      const cropPromise = (async () => {
+        if (isDocument || isWebp || (await isSquareEnough(media, squareThreshold, services.ffmpeg))) return undefined
+        return build('cover')
+      })().catch((error: unknown) => {
+        // A cortada e um extra: se falhar, a inteira ainda sai
+        reportCommandError(error)
+        return undefined
+      })
+
+      await ctx.replyWithSticker(await fitPromise, 'image/webp')
+      const cropBuffer = await cropPromise
+      if (cropBuffer) await ctx.replyWithSticker(cropBuffer, 'image/webp')
     } catch (error) {
       reportCommandError(error)
       await ctx.reply(stickerMessages.creationFailed)
