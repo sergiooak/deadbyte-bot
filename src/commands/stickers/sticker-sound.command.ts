@@ -10,17 +10,22 @@ import { matchesCommandAlias, matchesExplicitAlias } from '../../utils/commands.
 import { reportCommandError } from '../../logging/trace.js'
 import { joinAudioWithQuotedVisual, resetStickerMetadata, sendVisualWithAudio, soundServicesOf } from './sticker-sound.shared.js'
 
-const GEMIDAO_PATH = join(fileURLToPath(import.meta.url), '..', '..', '..', 'assets', 'gemidao.ogg')
+const ASSETS_DIR = join(fileURLToPath(import.meta.url), '..', '..', '..', 'assets')
+/** Versoes do gemidao; o !gemidao sorteia uma. */
+const GEMIDAO_FILES = ['gemidao-1.ogg', 'gemidao-2.ogg']
 const OGG_OPUS = 'audio/ogg; codecs=opus'
 
 export const STICKER_SOUND_REPLYABLE_TYPE = 'sticker.sound'
 
 type SoundReplyPayload = { visualMessageId: string }
 
-let gemidaoAudio: Promise<BufferMedia> | undefined
+const gemidaoCache = new Map<string, Promise<BufferMedia>>()
 function loadGemidao(): Promise<BufferMedia> {
-  gemidaoAudio ??= readFile(GEMIDAO_PATH).then((buffer) => ({ buffer, mimeType: OGG_OPUS, filename: 'gemidao.ogg' }))
-  return gemidaoAudio
+  const file = GEMIDAO_FILES[Math.floor(Math.random() * GEMIDAO_FILES.length)]!
+  if (!gemidaoCache.has(file)) {
+    gemidaoCache.set(file, readFile(join(ASSETS_DIR, file)).then((buffer) => ({ buffer, mimeType: OGG_OPUS, filename: 'gemidao.ogg' })))
+  }
+  return gemidaoCache.get(file)!
 }
 
 /** Audio respondendo a figurinha/foto/video dispara sozinho no privado e em grupo com figurinha automatica. */
