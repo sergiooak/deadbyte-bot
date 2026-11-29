@@ -112,15 +112,17 @@ async function isSquareEnough(media: BufferMedia, squareThreshold: number, ffmpe
   return ratio >= squareThreshold
 }
 
-function resolveCaptionText(ctx: CommandContext): string | undefined {
+export function resolveCaptionText(ctx: CommandContext): string | undefined {
+  // Documento: o corpo e o nome do arquivo ("tenor (1).gif"); ignora por completo, usa so o arquivo
+  if (ctx.message.type === 'document') return undefined
   // Modo explicito: argsText ja tem o texto sem o alias (!figurinha bom dia -> "bom dia")
   if (ctx.parsedCommand?.explicit) {
     return ctx.parsedCommand.argsText?.trim() || undefined
   }
   // Modo implicito: usa o body inteiro -- nao pode descartar a primeira palavra
   const body = ctx.message.body?.trim()
-  if (body && !/^\S+\.\w{2,5}$/.test(body)) return body || undefined
-  return undefined
+  if (!body || /^\S+\.\w{2,5}$/.test(body)) return undefined
+  return body
 }
 
 const DOCUMENT_TYPES = ['document']

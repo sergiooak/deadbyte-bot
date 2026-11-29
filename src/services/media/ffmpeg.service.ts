@@ -5,6 +5,7 @@ import ffmpeg from 'fluent-ffmpeg'
 import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
 import sharp from 'sharp'
+import { setAnimationFrames, type RawFrames } from './webp-animation.js'
 
 export type RenderVideoOptions = {
   size: number
@@ -62,31 +63,78 @@ export class FfmpegService {
    * O ffmpeg nao decodifica WebP animado; o caminho antigo (WebP -> GIF -> MP4) gastava
    * ~12 s numa figurinha de 73 quadros so no GIF. Quadros crus levam uma fracao disso.
    */
-  private async webpToRawFrames(input: Buffer): Promise<{ data: Buffer; width: number; height: number; fps: number }> {
+  private async webpToRawFrames(
+    input: Buffer,
+    options: { keepAlpha?: boolean } = {}
+  ): Promise<RawFrames> {
+    // O sharp (libvips) ja entrega cada quadro inteiro, compondo os quadros delta
     const image = sharp(input, { animated: true })
     const meta = await image.metadata()
-    const { data, info } = await image
-      .flatten({ background: '#ffffff' })
+    const { data, info } = await (options.keepAlpha ? image.ensureAlpha() : image.flatten({ background: '#ffffff' }))
       .raw()
       .toBuffer({ resolveWithObject: true })
     const height = meta.pageHeight ?? info.height
     const delays = (meta.delay ?? []).map((delay) => (delay > 0 ? delay : 100))
     const averageDelay = delays.length ? delays.reduce((total, delay) => total + delay, 0) / delays.length : 1000
     const fps = Math.min(60, Math.max(1, 1000 / averageDelay))
-    return { data, width: info.width, height, fps }
+    return { data, width: info.width, height, fps, delays, pixFmt: options.keepAlpha ? 'rgba' : 'rgb24' }
   }
 
   /** Comando ffmpeg lendo os quadros crus de um arquivo. */
-  private rawFramesInput(rawPath: string, frames: { width: number; height: number; fps: number }, loop = false) {
+  private rawFramesInput(rawPath: string, frames: Omit<RawFrames, 'data' | 'delays'>, loop = false) {
     return ffmpeg()
       .input(rawPath)
       .inputOptions([
         ...(loop ? ['-stream_loop', '-1'] : []),
         '-f', 'rawvideo',
-        '-pix_fmt', 'rgb24',
+        '-pix_fmt', frames.pixFmt,
         '-s', `${frames.width}x${frames.height}`,
         '-framerate', frames.fps.toFixed(3)
       ])
+  }
+
+  /**
+   * Refaz uma figurinha animada com todos os quadros inteiros (sem delta).
+   *
+   * Figurinhas de outros apps costumam ser codificadas em delta: cada quadro so redesenha
+   * o que mudou e deixa o resto transparente, contando com o quadro anterior por baixo.
+   * O celular toca em ordem e fica certo; o WhatsApp Web pula quadros e o delta cai em cima
+   * do quadro errado, aparecendo "quadrados" de outro momento da animacao.
+   * Aqui o sharp compoe cada quadro inteiro e o ffmpeg (libwebp) codifica um por um,
+   * mantendo o tempo de cada quadro e desligando a mistura com o anterior.
+   */
+  async webpToKeyframeWebp(webp: Buffer, options: { size: number; quality: number }): Promise<Buffer> {
+    const dir = await mkdtemp(join(tmpdir(), 'deadbyte-keyframe-'))
+    const rawPath = join(dir, 'frames.rgba')
+    const outputPath = join(dir, 'output.webp')
+
+    try {
+      const frames = await this.webpToRawFrames(webp, { keepAlpha: true })
+      await writeFile(rawPath, frames.data)
+      const size = options.size
+
+      await new Promise<void>((resolve, reject) => {
+        this.rawFramesInput(rawPath, frames)
+          .videoFilters(
+            `scale=${size}:${size}:force_original_aspect_ratio=decrease,pad=${size}:${size}:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba,setsar=1`
+          )
+          .outputOptions([
+            '-vcodec', 'libwebp',
+            '-lossless', '0',
+            '-q:v', String(options.quality),
+            '-loop', '0',
+            '-an',
+            '-fps_mode', 'passthrough'
+          ])
+          .save(outputPath)
+          .on('end', () => resolve())
+          .on('error', (error: Error) => reject(error))
+      })
+
+      return setAnimationFrames(await readFile(outputPath), { delays: frames.delays, blend: false })
+    } finally {
+      await rm(dir, { force: true, recursive: true })
+    }
   }
 
   async webpToMp4(input: Buffer): Promise<Buffer> {
@@ -337,7 +385,8 @@ export class FfmpegService {
           .on('error', (error) => reject(error))
       })
 
-      return await readFile(outputPath)
+      // Quadros do ffmpeg ja sao inteiros; sem mistura, cada um substitui o anterior
+      return setAnimationFrames(await readFile(outputPath), { blend: false })
     } finally {
       await rm(dir, { force: true, recursive: true })
     }

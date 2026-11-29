@@ -1,6 +1,7 @@
 import sharp from 'sharp'
 import type { BufferMedia } from '../media/media.types.js'
 import { FfmpegService } from '../media/ffmpeg.service.js'
+import { isAnimatedWebp } from '../media/webp-animation.js'
 import type { StickerFit } from './sticker.types.js'
 
 export type StickerRendererOptions = {
@@ -17,14 +18,16 @@ export class StickerRendererService {
 
   async render(media: BufferMedia, options: StickerRendererOptions): Promise<Buffer> {
     if (media.mimeType === 'image/webp') {
+      // Animada de outro app costuma vir em delta (quebra no WhatsApp Web): refaz com quadros inteiros.
+      // Tambem e o que permite reduzir uma animada grande nos tamanhos de fallback.
+      if (isAnimatedWebp(media.buffer)) {
+        return await this.ffmpegService.webpToKeyframeWebp(media.buffer, { size: options.size, quality: options.videoQuality })
+      }
       return media.buffer
     }
 
-    if (media.mimeType.startsWith('image/')) {
-      return await this.renderImage(media.buffer, options)
-    }
-
-    if (media.mimeType.startsWith('video/')) {
+    // GIF (inclusive enviado como documento) e animacao: vai pelo ffmpeg, nao pelo sharp
+    if (media.mimeType.startsWith('video/') || media.mimeType === 'image/gif') {
       return await this.ffmpegService.renderVideoToWebp(media.buffer, {
         size: options.size,
         fit: options.fit,
@@ -32,6 +35,10 @@ export class StickerRendererService {
         maxSeconds: options.maxVideoSeconds,
         quality: options.videoQuality
       })
+    }
+
+    if (media.mimeType.startsWith('image/')) {
+      return await this.renderImage(media.buffer, options)
     }
 
     throw new Error(`Unsupported media type for sticker: ${media.mimeType}`)
