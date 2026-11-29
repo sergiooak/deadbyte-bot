@@ -5,7 +5,7 @@ import webpmux from 'node-webpmux'
 import { join } from 'pathe'
 import sharp from 'sharp'
 import { describe, expect, it, vi } from 'vitest'
-import { parseToggleValue } from '../src/commands/groups/group-config.command.js'
+import { parseToggleValue, setGroupConfigCommand } from '../src/commands/groups/group-config.command.js'
 import { gemidaoCommand, muteStickerCommand, nextGemidaoIndex, stickerAutofixCommand, stickerSoundCommand } from '../src/commands/stickers/sticker-sound.command.js'
 import { applyGroupMetadata } from '../src/commands/stickers/create-sticker.command.js'
 import { createStickerSoundHelpers } from '../src/context/sticker-sound-context.js'
@@ -219,6 +219,16 @@ describe('pack and author per chat', () => {
     expect(prefs.get('user@c.us')).toEqual({ autor: 'Sergio', som: false })
     await prefs.set('user@c.us', { autor: undefined })
     expect(prefs.get('user@c.us')).toEqual({ som: false })
+  })
+
+  it('!set reset in private clears sound, author and pack', async () => {
+    const prefs = new UserPreferencesService(join(mkdtempSync(join(tmpdir(), 'deadbyte-prefs-')), 'prefs.json'))
+    await prefs.set('user@c.us', { autor: 'Sergio', pacote: 'P', som: false })
+    const ctx = createContext({ body: '!set reset', explicit: true, command: 'set', services: { userPreferences: prefs } })
+    ;(ctx.parsedCommand as { argsText: string }).argsText = 'reset'
+    await setGroupConfigCommand.run(ctx)
+    expect(prefs.get('user@c.us')).toEqual({})
+    expect(ctx.reply).toHaveBeenCalledTimes(1)
   })
 
   it('uses the person settings in private and the group settings in groups', () => {

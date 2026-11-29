@@ -65,7 +65,10 @@ export const stickerSoundMessages = {
   },
 
   privateOptions:
-    `${casualPrefix}[config] {No privado|Aqui no privado} {da pra configurar|voce configura}: *!set som on/off*, *!set autor Seu Nome* e *!set pacote Nome do Pacote*${sentenceEnd}`,
+    `${casualPrefix}[config] {No privado|Aqui no privado} {da pra configurar|voce configura}: *!set som on/off*, *!set autor Seu Nome*, *!set pacote Nome do Pacote* e *!set reset* {pra voltar tudo ao padrao|pra zerar tudo}${sentenceEnd}`,
+
+  privateReset:
+    '[config] {Fechou|Beleza|Pronto}{!|,} {Voltou tudo pro padrao|Zerei suas configuracoes}: som, autor e pacote {de fabrica|padrao}{.|!| kk}',
 
   soundValueInvalid:
     `${casualPrefix}[som] {Use|Manda} *!set som on* ou *!set som off*{| e pronto}${sentenceEnd}`

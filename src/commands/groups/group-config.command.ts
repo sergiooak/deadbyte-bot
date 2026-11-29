@@ -56,6 +56,19 @@ async function handlePrivateConfig(
   input: { toggle?: boolean; text?: string }
 ): Promise<boolean> {
   if (ctx.chat.isGroup) return false
+
+  // `!set reset`: som, autor e pacote voltam ao padrao
+  if (key === 'reset') {
+    const preferences = servicesOf(ctx).userPreferences
+    if (!preferences) {
+      await ctx.reply(groupMessages.configUnavailable)
+      return true
+    }
+    await preferences.set(ctx.sender.id, { som: undefined, autor: undefined, pacote: undefined })
+    await ctx.reply(stickerSoundMessages.privateReset)
+    return true
+  }
+
   if (!key || !PRIVATE_KEYS.has(key)) {
     await ctx.reply(stickerSoundMessages.privateOptions)
     return true
