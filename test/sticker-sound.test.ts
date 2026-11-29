@@ -6,7 +6,7 @@ import { join } from 'pathe'
 import sharp from 'sharp'
 import { describe, expect, it, vi } from 'vitest'
 import { parseToggleValue } from '../src/commands/groups/group-config.command.js'
-import { gemidaoCommand, muteStickerCommand, stickerAutofixCommand, stickerSoundCommand } from '../src/commands/stickers/sticker-sound.command.js'
+import { gemidaoCommand, muteStickerCommand, nextGemidaoIndex, stickerAutofixCommand, stickerSoundCommand } from '../src/commands/stickers/sticker-sound.command.js'
 import { applyGroupMetadata } from '../src/commands/stickers/create-sticker.command.js'
 import { createStickerSoundHelpers } from '../src/context/sticker-sound-context.js'
 import { UserPreferencesService } from '../src/services/users/user-preferences.service.js'
@@ -197,6 +197,11 @@ describe('sticker sound commands', () => {
       }
     }))
     expect(replyWithStickerAudio).toHaveBeenCalledWith(Buffer.from('webp'), null, 'image/webp')
+  })
+
+  it('alternates the gemidao versions per chat', () => {
+    expect([nextGemidaoIndex('a'), nextGemidaoIndex('a'), nextGemidaoIndex('a')]).toEqual([0, 1, 0])
+    expect(nextGemidaoIndex('b')).toBe(0)
   })
 
   it('!gemidao alone sends only the audio', async () => {

@@ -11,7 +11,7 @@ import { reportCommandError } from '../../logging/trace.js'
 import { joinAudioWithQuotedVisual, resetStickerMetadata, sendVisualWithAudio, soundServicesOf } from './sticker-sound.shared.js'
 
 const ASSETS_DIR = join(fileURLToPath(import.meta.url), '..', '..', '..', 'assets')
-/** Versoes do gemidao; o !gemidao sorteia uma. */
+/** Versoes do gemidao; o !gemidao alterna entre elas em cada chat. */
 const GEMIDAO_FILES = ['gemidao-1.ogg', 'gemidao-2.ogg']
 const OGG_OPUS = 'audio/ogg; codecs=opus'
 
@@ -20,8 +20,18 @@ export const STICKER_SOUND_REPLYABLE_TYPE = 'sticker.sound'
 type SoundReplyPayload = { visualMessageId: string }
 
 const gemidaoCache = new Map<string, Promise<BufferMedia>>()
-function loadGemidao(): Promise<BufferMedia> {
-  const file = GEMIDAO_FILES[Math.floor(Math.random() * GEMIDAO_FILES.length)]!
+// Proxima versao por chat: no mesmo chat elas se intercalam (1, 2, 1, 2...)
+const nextGemidaoByChat = new Map<string, number>()
+
+/** Indice da proxima versao do gemidao no chat, ja avancando para a seguinte. */
+export function nextGemidaoIndex(chatId: string, total = GEMIDAO_FILES.length): number {
+  const index = nextGemidaoByChat.get(chatId) ?? 0
+  nextGemidaoByChat.set(chatId, (index + 1) % total)
+  return index
+}
+
+function loadGemidao(chatId: string): Promise<BufferMedia> {
+  const file = GEMIDAO_FILES[nextGemidaoIndex(chatId)]!
   if (!gemidaoCache.has(file)) {
     gemidaoCache.set(file, readFile(join(ASSETS_DIR, file)).then((buffer) => ({ buffer, mimeType: OGG_OPUS, filename: 'gemidao.ogg' })))
   }
@@ -144,7 +154,7 @@ export const gemidaoCommand = defineCommand({
   async run(ctx) {
     const services = soundServicesOf(ctx)
     try {
-      const audio = await loadGemidao()
+      const audio = await loadGemidao(ctx.chat.id)
       const target = services.rawTargetMessage
 
       // Sozinho (sem midia e sem responder nada): manda so o audio
