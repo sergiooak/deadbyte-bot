@@ -33,6 +33,23 @@ const STRING_OPTIONS = [...GROUP_CONFIG_STRING_KEYS, ...GROUP_CONFIG_OPTIONAL_BO
 const ON_VALUES = new Set(['on', 'sim', 'ligar', 'ligado', 'ativar', 'true', '1'])
 const OFF_VALUES = new Set(['off', 'nao', 'não', 'desligar', 'desligado', 'desativar', 'false', '0'])
 
+/** Apelidos das chaves do `!set`, `!on` e `!off` (mesmos do bloco #db da descricao). */
+const CONFIG_KEY_ALIASES: Record<string, string> = {
+  pack: 'pacote',
+  package: 'pacote',
+  author: 'autor',
+  sound: 'som',
+  audio: 'som',
+  autosticker: 'sticker'
+}
+
+/** Normaliza a chave digitada: minusculas e apelidos (ex.: `pack` -> `pacote`). */
+export function normalizeConfigKey(raw: string | undefined): string | undefined {
+  const key = raw?.trim().toLowerCase()
+  if (!key) return undefined
+  return CONFIG_KEY_ALIASES[key] ?? key
+}
+
 /** Le "on"/"off" (e sinonimos) do `!set som off`. */
 export function parseToggleValue(value: string | undefined): boolean | undefined {
   const normalized = value?.trim().toLowerCase()
@@ -211,7 +228,7 @@ export const enableGroupConfigCommand = defineCommand({
     return matchesCommandAlias(ctx, 'group.config-on', enableGroupConfigCommand.aliases)
   },
   async run(ctx) {
-    const key = splitArgs(ctx)[0] as ToggleKey | undefined
+    const key = normalizeConfigKey(splitArgs(ctx)[0]) as ToggleKey | undefined
     if (await handlePrivateConfig(ctx, key, { toggle: true })) return
     if (!key || !BOOLEAN_SET.has(key)) {
       await ctx.reply(groupMessages.booleanOptionInvalid(BOOLEAN_OPTIONS))
@@ -244,7 +261,7 @@ export const disableGroupConfigCommand = defineCommand({
     return matchesCommandAlias(ctx, 'group.config-off', disableGroupConfigCommand.aliases)
   },
   async run(ctx) {
-    const key = splitArgs(ctx)[0] as ToggleKey | undefined
+    const key = normalizeConfigKey(splitArgs(ctx)[0]) as ToggleKey | undefined
     if (await handlePrivateConfig(ctx, key, { toggle: false })) return
     if (!key || !BOOLEAN_SET.has(key)) {
       await ctx.reply(groupMessages.booleanOptionInvalid(BOOLEAN_OPTIONS))
@@ -277,7 +294,8 @@ export const setGroupConfigCommand = defineCommand({
     return matchesCommandAlias(ctx, 'group.config-set', setGroupConfigCommand.aliases)
   },
   async run(ctx) {
-    const [rawKey, ...valueParts] = splitArgs(ctx)
+    const [typedKey, ...valueParts] = splitArgs(ctx)
+    const rawKey = normalizeConfigKey(typedKey)
 
     // `!set som off`: liga/desliga tambem pelo !set (no privado vale para a pessoa)
     if (rawKey && BOOLEAN_SET.has(rawKey)) {

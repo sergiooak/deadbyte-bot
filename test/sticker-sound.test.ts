@@ -5,7 +5,7 @@ import webpmux from 'node-webpmux'
 import { join } from 'pathe'
 import sharp from 'sharp'
 import { describe, expect, it, vi } from 'vitest'
-import { parseToggleValue, setGroupConfigCommand } from '../src/commands/groups/group-config.command.js'
+import { normalizeConfigKey, parseToggleValue, setGroupConfigCommand } from '../src/commands/groups/group-config.command.js'
 import { gemidaoCommand, muteStickerCommand, nextGemidaoIndex, stickerAutofixCommand, stickerSoundCommand } from '../src/commands/stickers/sticker-sound.command.js'
 import { applyGroupMetadata } from '../src/commands/stickers/create-sticker.command.js'
 import { createStickerSoundHelpers } from '../src/context/sticker-sound-context.js'
@@ -75,6 +75,13 @@ describe('group config "som"', () => {
     expect(parseGroupConfigBlock('#db -som').som).toBe(false)
     expect(serializeGroupConfig(parseGroupConfigBlock('#db som'))).toContain(' som')
     expect(serializeGroupConfig(parseGroupConfigBlock('#db -som'))).toContain('-som')
+  })
+
+  it('accepts pack, author and sound as key aliases', () => {
+    expect(normalizeConfigKey('pack')).toBe('pacote')
+    expect(normalizeConfigKey('Author')).toBe('autor')
+    expect(normalizeConfigKey('sound')).toBe('som')
+    expect(normalizeConfigKey('pacote')).toBe('pacote')
   })
 
   it('reads on/off values for !set som', () => {
