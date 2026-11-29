@@ -57,8 +57,15 @@ export const stickerSoundMessages = {
       : '[som] {Fechou|Beleza|Pronto}{!|,} {Video vira figurinha muda|As figurinhas de video vem sem som} {pra voce|aqui no privado}{.|!}'
   },
 
-  privateOnlySound:
-    `${casualPrefix}[config] {No privado|Aqui no privado} {so da pra configurar o|so rola mexer no} *som*: *!set som on* ou *!set som off*${sentenceEnd}`,
+  privateMetadataUpdated(key: string, value: string | undefined): string {
+    const label = key === 'autor' ? 'autor' : 'pacote'
+    return value
+      ? `[config] {Fechou|Beleza|Pronto}{!|,} {Suas figurinhas|As figurinhas que eu fizer pra voce} {vao sair|saem} com ${label} *${value}*{.|!}`
+      : `[config] {Fechou|Beleza|Pronto}{!|,} ${label === 'autor' ? 'O autor' : 'O pacote'} {voltou pro padrao|ta no padrao de novo}{.|!}`
+  },
+
+  privateOptions:
+    `${casualPrefix}[config] {No privado|Aqui no privado} {da pra configurar|voce configura}: *!set som on/off*, *!set autor Seu Nome* e *!set pacote Nome do Pacote*${sentenceEnd}`,
 
   soundValueInvalid:
     `${casualPrefix}[som] {Use|Manda} *!set som on* ou *!set som off*{| e pronto}${sentenceEnd}`

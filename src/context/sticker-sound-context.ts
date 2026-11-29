@@ -3,7 +3,7 @@ import type { GroupConfigService } from '../groups/group-config.service.js'
 import { stickerSoundMessages } from '../messages/sticker-sound.messages.js'
 import type { FfmpegService } from '../services/media/ffmpeg.service.js'
 import type { BufferMedia } from '../services/media/media.types.js'
-import type { SoundPreferencesService } from '../services/stickers/sound-preferences.service.js'
+import type { UserPreferencesService } from '../services/users/user-preferences.service.js'
 import { resolveKeepAudio } from '../services/stickers/sticker-sound.js'
 import { StickerCommandConfigSchema } from '../services/stickers/sticker.types.js'
 import type { SpintaxService } from '../services/text/spintax.service.js'
@@ -61,11 +61,11 @@ export function createStickerSoundHelpers(deps: StickerSoundContextDeps): Sticke
 
   const shouldKeepAudio = () => {
     const groupConfigs = deps.services.groupConfigs as GroupConfigService | undefined
-    const preferences = deps.services.soundPreferences as SoundPreferencesService | undefined
+    const preferences = deps.services.userPreferences as UserPreferencesService | undefined
     return resolveKeepAudio({
       isGroup: deps.isGroup,
       groupSom: deps.isGroup ? groupConfigs?.get(deps.chatId).som : undefined,
-      userSom: deps.isGroup ? undefined : preferences?.getUserSound(deps.senderId),
+      userSom: deps.isGroup ? undefined : preferences?.get(deps.senderId).som,
       globalKeepAudio: stickerConfig.keepAudio
     })
   }

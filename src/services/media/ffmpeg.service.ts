@@ -57,20 +57,53 @@ export class FfmpegService {
     }
   }
 
+  /**
+   * Quadros crus (RGB, fundo branco) de um WebP animado ou estatico.
+   * O ffmpeg nao decodifica WebP animado; o caminho antigo (WebP -> GIF -> MP4) gastava
+   * ~12 s numa figurinha de 73 quadros so no GIF. Quadros crus levam uma fracao disso.
+   */
+  private async webpToRawFrames(input: Buffer): Promise<{ data: Buffer; width: number; height: number; fps: number }> {
+    const image = sharp(input, { animated: true })
+    const meta = await image.metadata()
+    const { data, info } = await image
+      .flatten({ background: '#ffffff' })
+      .raw()
+      .toBuffer({ resolveWithObject: true })
+    const height = meta.pageHeight ?? info.height
+    const delays = (meta.delay ?? []).map((delay) => (delay > 0 ? delay : 100))
+    const averageDelay = delays.length ? delays.reduce((total, delay) => total + delay, 0) / delays.length : 1000
+    const fps = Math.min(60, Math.max(1, 1000 / averageDelay))
+    return { data, width: info.width, height, fps }
+  }
+
+  /** Comando ffmpeg lendo os quadros crus de um arquivo. */
+  private rawFramesInput(rawPath: string, frames: { width: number; height: number; fps: number }, loop = false) {
+    return ffmpeg()
+      .input(rawPath)
+      .inputOptions([
+        ...(loop ? ['-stream_loop', '-1'] : []),
+        '-f', 'rawvideo',
+        '-pix_fmt', 'rgb24',
+        '-s', `${frames.width}x${frames.height}`,
+        '-framerate', frames.fps.toFixed(3)
+      ])
+  }
+
   async webpToMp4(input: Buffer): Promise<Buffer> {
     const dir = await mkdtemp(join(tmpdir(), 'deadbyte-to-mp4-'))
-    const gifPath = join(dir, 'input.gif')
+    const rawPath = join(dir, 'frames.rgb')
     const outputPath = join(dir, 'output.mp4')
 
     try {
-      const gifBuffer = await sharp(input, { animated: true }).gif().toBuffer()
-      await writeFile(gifPath, gifBuffer)
+      const frames = await this.webpToRawFrames(input)
+      await writeFile(rawPath, frames.data)
 
       await new Promise<void>((resolve, reject) => {
-        ffmpeg(gifPath)
+        this.rawFramesInput(rawPath, frames)
           .outputOptions([
             '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p',
             '-c:v', 'libx264',
+            '-preset', 'veryfast',
             '-movflags', '+faststart'
           ])
           .save(outputPath)
@@ -106,24 +139,25 @@ export class FfmpegService {
    */
   async webpToMp4WithAudio(webp: Buffer, audio: Buffer): Promise<Buffer> {
     const dir = await mkdtemp(join(tmpdir(), 'deadbyte-to-mp4-audio-'))
-    const videoPath = join(dir, 'video.mp4')
+    const rawPath = join(dir, 'frames.rgb')
     const audioPath = join(dir, 'audio.ogg')
     const outputPath = join(dir, 'output.mp4')
 
     try {
-      await writeFile(videoPath, await this.webpToMp4(webp))
+      const frames = await this.webpToRawFrames(webp)
+      await writeFile(rawPath, frames.data)
       await writeFile(audioPath, audio)
 
+      // Uma passada so: quadros em loop + audio, cortado no fim do audio
       await new Promise<void>((resolve, reject) => {
-        ffmpeg()
-          .input(videoPath)
-          .inputOptions(['-stream_loop', '-1'])
+        this.rawFramesInput(rawPath, frames, true)
           .input(audioPath)
           .outputOptions([
             '-map', '0:v:0',
             '-map', '1:a:0',
+            '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p',
             '-c:v', 'libx264',
-            '-pix_fmt', 'yuv420p',
+            '-preset', 'veryfast',
             '-c:a', 'aac',
             '-shortest',
             '-movflags', '+faststart'

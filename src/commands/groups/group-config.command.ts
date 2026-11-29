@@ -12,13 +12,13 @@ import {
 import type { GroupConfigService } from '../../groups/group-config.service.js'
 import { groupMessages } from '../../messages/group.messages.js'
 import { stickerSoundMessages } from '../../messages/sticker-sound.messages.js'
-import type { SoundPreferencesService } from '../../services/stickers/sound-preferences.service.js'
+import type { UserPreferencesService } from '../../services/users/user-preferences.service.js'
 import { matchesCommandAlias } from '../../utils/commands.js'
 import type { WhatsappChatLike, WhatsappClientLike } from '../../whatsapp/whatsapp-adapter.js'
 
 type GroupConfigCommandServices = {
   groupConfigs?: GroupConfigService
-  soundPreferences?: SoundPreferencesService
+  userPreferences?: UserPreferencesService
   rawChat?: WhatsappChatLike
   whatsappClient?: WhatsappClientLike
 }
@@ -42,27 +42,44 @@ export function parseToggleValue(value: string | undefined): boolean | undefined
   return undefined
 }
 
+/** Chaves que a pessoa configura no privado. */
+const PRIVATE_KEYS = new Set(['som', 'autor', 'pacote'])
+
 /**
- * Conversa privada nao tem descricao: so o `som` e configuravel, e vale para a pessoa.
- * Devolve true quando a mensagem era do privado (tratada aqui).
+ * Conversa privada nao tem descricao: `som`, `autor` e `pacote` valem para a pessoa
+ * e ficam no UserPreferencesService. Devolve true quando a mensagem era do privado (tratada aqui).
+ * `toggle` vem do !on/!off/!set som; `text` vem do !set autor/pacote.
  */
-async function handlePrivateToggle(ctx: CommandContext, key: string | undefined, value: boolean | undefined): Promise<boolean> {
+async function handlePrivateConfig(
+  ctx: CommandContext,
+  key: string | undefined,
+  input: { toggle?: boolean; text?: string }
+): Promise<boolean> {
   if (ctx.chat.isGroup) return false
-  if (key !== 'som') {
-    await ctx.reply(stickerSoundMessages.privateOnlySound)
+  if (!key || !PRIVATE_KEYS.has(key)) {
+    await ctx.reply(stickerSoundMessages.privateOptions)
     return true
   }
-  if (value === undefined) {
-    await ctx.reply(stickerSoundMessages.soundValueInvalid)
-    return true
-  }
-  const preferences = servicesOf(ctx).soundPreferences
+  const preferences = servicesOf(ctx).userPreferences
   if (!preferences) {
     await ctx.reply(groupMessages.configUnavailable)
     return true
   }
-  await preferences.setUserSound(ctx.sender.id, value)
-  await ctx.reply(stickerSoundMessages.privateSoundUpdated(value))
+
+  if (key === 'som') {
+    if (input.toggle === undefined) {
+      await ctx.reply(stickerSoundMessages.soundValueInvalid)
+      return true
+    }
+    await preferences.set(ctx.sender.id, { som: input.toggle })
+    await ctx.reply(stickerSoundMessages.privateSoundUpdated(input.toggle))
+    return true
+  }
+
+  // autor/pacote: texto vazio volta ao padrao
+  const text = input.text?.trim() || undefined
+  await preferences.set(ctx.sender.id, { [key]: text })
+  await ctx.reply(stickerSoundMessages.privateMetadataUpdated(key, text))
   return true
 }
 
@@ -182,7 +199,7 @@ export const enableGroupConfigCommand = defineCommand({
   },
   async run(ctx) {
     const key = splitArgs(ctx)[0] as ToggleKey | undefined
-    if (await handlePrivateToggle(ctx, key, true)) return
+    if (await handlePrivateConfig(ctx, key, { toggle: true })) return
     if (!key || !BOOLEAN_SET.has(key)) {
       await ctx.reply(groupMessages.booleanOptionInvalid(BOOLEAN_OPTIONS))
       return
@@ -215,7 +232,7 @@ export const disableGroupConfigCommand = defineCommand({
   },
   async run(ctx) {
     const key = splitArgs(ctx)[0] as ToggleKey | undefined
-    if (await handlePrivateToggle(ctx, key, false)) return
+    if (await handlePrivateConfig(ctx, key, { toggle: false })) return
     if (!key || !BOOLEAN_SET.has(key)) {
       await ctx.reply(groupMessages.booleanOptionInvalid(BOOLEAN_OPTIONS))
       return
@@ -252,7 +269,7 @@ export const setGroupConfigCommand = defineCommand({
     // `!set som off`: liga/desliga tambem pelo !set (no privado vale para a pessoa)
     if (rawKey && BOOLEAN_SET.has(rawKey)) {
       const value = parseToggleValue(valueParts[0])
-      if (await handlePrivateToggle(ctx, rawKey, value)) return
+      if (await handlePrivateConfig(ctx, rawKey, { toggle: value })) return
       if (value === undefined) {
         await ctx.reply(rawKey === 'som' ? stickerSoundMessages.soundValueInvalid : groupMessages.booleanOptionInvalid(BOOLEAN_OPTIONS))
         return
@@ -264,7 +281,7 @@ export const setGroupConfigCommand = defineCommand({
       })
       return
     }
-    if (await handlePrivateToggle(ctx, rawKey, undefined)) return
+    if (await handlePrivateConfig(ctx, rawKey, { text: valueParts.join(' ') })) return
 
     const key = rawKey as GroupConfigStringKey | undefined
     if (!key || !STRING_SET.has(key)) {

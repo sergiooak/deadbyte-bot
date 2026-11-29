@@ -4,7 +4,7 @@ import { stickerMessages } from '../../messages/sticker.messages.js'
 import { fetchTexasScremoji } from '../../services/texas/texas-api.service.js'
 import type { StickerService } from '../../services/stickers/sticker.service.js'
 import { matchesExplicitAlias } from '../../utils/commands.js'
-import { applyGroupMetadata, resolveStickerOptions } from '../stickers/create-sticker.command.js'
+import { applyChatMetadata, resolveStickerOptions } from '../stickers/create-sticker.command.js'
 import { reportCommandError } from '../../logging/trace.js'
 
 // Tipo de respondivel registrado no ReplyableService para o seletor de fornecedor.
@@ -71,7 +71,7 @@ async function sendEmojiSticker(
   const mimeType = res.headers.get('content-type')?.split(';')[0]?.trim() ?? 'image/png'
 
   const { metadata, options } = resolveStickerOptions(ctx.config.commands['sticker.create']?.config)
-  const groupMetadata = applyGroupMetadata(metadata, ctx.chat, services.groupConfigs)
+  const groupMetadata = applyChatMetadata(metadata, ctx)
   const sticker = await services.stickers?.createSticker({ buffer, mimeType }, groupMetadata, { ...options, fit: 'contain' })
   if (!sticker) throw new Error('Sticker service unavailable')
   await ctx.replyWithSticker(sticker.buffer, sticker.mimeType)

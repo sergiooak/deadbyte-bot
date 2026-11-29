@@ -18,7 +18,7 @@ import { StickerRendererService } from '../services/stickers/sticker-renderer.se
 import { StickerService } from '../services/stickers/sticker.service.js'
 import { StickerLyService } from '../services/stickers/sticker-ly.service.js'
 import { ReplyableService } from '../services/replyable/replyable.service.js'
-import { SoundPreferencesService } from '../services/stickers/sound-preferences.service.js'
+import { UserPreferencesService } from '../services/users/user-preferences.service.js'
 import { StickerAudioCacheService, cacheStickerAudio } from '../services/stickers/sticker-audio-cache.service.js'
 import { registerReplyableHandlers } from '../services/replyable/register-handlers.js'
 import { SpintaxService } from '../services/text/spintax.service.js'
@@ -88,7 +88,7 @@ export function createBotApp(options: {
   const stickerLy = new StickerLyService()
   const replyables = new ReplyableService()
   const checkpoints = new CheckpointStore(join(options.config.sessionPath, 'deadbyte-checkpoint.json'))
-  const soundPreferences = new SoundPreferencesService(join(options.config.sessionPath, 'deadbyte-sound-preferences.json'))
+  const userPreferences = new UserPreferencesService(join(options.config.sessionPath, 'deadbyte-user-preferences.json'))
   const stickerAudioCache = new StickerAudioCacheService(join(options.config.sessionPath, 'sticker-audio-cache'))
   // Ids recentes: evita processar duas vezes a mesma mensagem (evento ao vivo + reprocessamento).
   const recentMessageIds = new Set<string>()
@@ -101,7 +101,7 @@ export function createBotApp(options: {
     groupConfigs,
     replyables,
     checkpoints,
-    soundPreferences,
+    userPreferences,
     stickerAudioCache,
     whatsappClient: options.client,
     runtime: state,

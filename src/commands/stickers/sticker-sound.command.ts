@@ -8,7 +8,7 @@ import { getSoundSha256, isAudioMessageType, isVisualMessageType, readStickerExi
 import { downloadMessageMedia } from '../../whatsapp/media.mapper.js'
 import { matchesCommandAlias, matchesExplicitAlias } from '../../utils/commands.js'
 import { reportCommandError } from '../../logging/trace.js'
-import { joinAudioWithQuotedVisual, sendVisualWithAudio, soundServicesOf } from './sticker-sound.shared.js'
+import { joinAudioWithQuotedVisual, resetStickerMetadata, sendVisualWithAudio, soundServicesOf } from './sticker-sound.shared.js'
 
 const GEMIDAO_PATH = join(fileURLToPath(import.meta.url), '..', '..', '..', 'assets', 'gemidao.ogg')
 const OGG_OPUS = 'audio/ogg; codecs=opus'
@@ -64,8 +64,8 @@ export const stickerSoundCommand = defineCommand({
       const target = services.rawTargetMessage
       const isOwnMessage = target === services.rawMessage
 
-      // !som respondendo ao audio que respondeu a figurinha
-      if (target && !isOwnMessage && isAudioMessageType(target.type)) {
+      // !som respondendo ao audio (voz, arquivo ou documento) que respondeu a figurinha
+      if (target && !isOwnMessage && (isAudioMessageType(target.type) || target.type === 'document')) {
         if (!(await joinAudioWithQuotedVisual(ctx, services, target))) {
           await ctx.reply(stickerSoundMessages.soundUsage)
         }
@@ -93,7 +93,8 @@ export const stickerSoundCommand = defineCommand({
 /** Resposta (com audio) ao pedido do `!som`. */
 export async function handleStickerSoundReply(ctx: CommandContext, payload: unknown): Promise<void> {
   const services = soundServicesOf(ctx)
-  if (!isAudioMessageType(ctx.message.type) || !services.rawMessage) {
+  const maybeAudio = isAudioMessageType(ctx.message.type) || ctx.message.type === 'document'
+  if (!maybeAudio || !services.rawMessage) {
     await ctx.reply(stickerSoundMessages.soundReplyNotAudio)
     return
   }
@@ -107,7 +108,11 @@ export async function handleStickerSoundReply(ctx: CommandContext, payload: unkn
 
   try {
     const audio = await downloadMessageMedia(services.rawMessage)
-    if (!audio || !(await sendVisualWithAudio(ctx, services, visual, audio))) {
+    if (!audio?.mimeType.startsWith('audio/')) {
+      await ctx.reply(stickerSoundMessages.soundReplyNotAudio)
+      return
+    }
+    if (!(await sendVisualWithAudio(ctx, services, visual, audio))) {
       await ctx.reply(stickerSoundMessages.soundFailed)
     }
   } catch (error) {
@@ -187,7 +192,8 @@ export const muteStickerCommand = defineCommand({
       }
       const sticker = await services.resolveTargetMedia?.()
       if (!sticker) throw new Error('Sticker media is not available.')
-      await services.replyWithStickerAudio?.(sticker.buffer, null, sticker.mimeType)
+      const webp = await resetStickerMetadata(ctx, services, sticker.buffer)
+      await services.replyWithStickerAudio?.(webp, null, sticker.mimeType)
     } catch (error) {
       reportCommandError(error)
       await ctx.reply(stickerSoundMessages.soundFailed)
@@ -261,7 +267,8 @@ export const stickerAutofixCommand = defineCommand({
       if (!audio) return
 
       await ctx.reply(stickerSoundMessages.autofixExplain)
-      await services.replyWithStickerAudio?.(sticker.buffer, { buffer: audio, mimeType: OGG_OPUS, filename: 'sticker-audio.ogg' })
+      const webp = await resetStickerMetadata(ctx, services, sticker.buffer)
+      await services.replyWithStickerAudio?.(webp, { buffer: audio, mimeType: OGG_OPUS, filename: 'sticker-audio.ogg' })
     } catch (error) {
       // Autofix e silencioso: erro aqui nao vira mensagem para o usuario
       reportCommandError(error)

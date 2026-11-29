@@ -5,7 +5,7 @@ import type { GroupConfigService } from '../../groups/group-config.service.js'
 import type { StickerService } from '../../services/stickers/sticker.service.js'
 import type { StickerMetadata } from '../../services/stickers/sticker.types.js'
 import { matchesCommandAlias } from '../../utils/commands.js'
-import { applyGroupMetadata, resolveStickerOptions } from './create-sticker.command.js'
+import { applyChatMetadata, resolveStickerOptions } from './create-sticker.command.js'
 import { reportCommandError } from '../../logging/trace.js'
 
 type StickerCommandServices = {
@@ -69,7 +69,7 @@ export const stealStickerCommand = defineCommand({
       const defaults = resolveStickerOptions(ctx.config.commands['sticker.create']?.config)
       // Parseia o que o usuario passou; campos vazios recebem fallback do grupo
       const parsed = parseStolenMetadata(ctx.parsedCommand?.argsText ?? '')
-      const groupFallback = applyGroupMetadata(defaults.metadata, ctx.chat, services.groupConfigs)
+      const groupFallback = applyChatMetadata(defaults.metadata, ctx)
       const metadata: StickerMetadata = {
         packName: parsed.packName || groupFallback.packName,
         packPublisher: parsed.packPublisher || groupFallback.packPublisher,

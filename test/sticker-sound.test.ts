@@ -7,7 +7,9 @@ import sharp from 'sharp'
 import { describe, expect, it, vi } from 'vitest'
 import { parseToggleValue } from '../src/commands/groups/group-config.command.js'
 import { gemidaoCommand, muteStickerCommand, stickerAutofixCommand, stickerSoundCommand } from '../src/commands/stickers/sticker-sound.command.js'
+import { applyGroupMetadata } from '../src/commands/stickers/create-sticker.command.js'
 import { createStickerSoundHelpers } from '../src/context/sticker-sound-context.js'
+import { UserPreferencesService } from '../src/services/users/user-preferences.service.js'
 import { parseGroupConfigBlock, serializeGroupConfig } from '../src/groups/group-config.parser.js'
 import { StickerAudioCacheService } from '../src/services/stickers/sticker-audio-cache.service.js'
 import { getSoundSha256, readStickerExif, resolveKeepAudio, sha256Base64 } from '../src/services/stickers/sticker-sound.js'
@@ -202,6 +204,43 @@ describe('sticker sound commands', () => {
     const replyWithVoice = vi.fn()
     await gemidaoCommand.run(createContext({ body: '!gemidao', explicit: true, command: 'gemidao', services: { rawMessage, rawTargetMessage: rawMessage, replyWithVoice } }))
     expect(replyWithVoice).toHaveBeenCalledWith(expect.objectContaining({ mimeType: 'audio/ogg; codecs=opus' }))
+  })
+})
+
+describe('pack and author per chat', () => {
+  it('stores and clears private preferences', async () => {
+    const prefs = new UserPreferencesService(join(mkdtempSync(join(tmpdir(), 'deadbyte-prefs-')), 'prefs.json'))
+    await prefs.set('user@c.us', { autor: 'Sergio', som: false })
+    expect(prefs.get('user@c.us')).toEqual({ autor: 'Sergio', som: false })
+    await prefs.set('user@c.us', { autor: undefined })
+    expect(prefs.get('user@c.us')).toEqual({ som: false })
+  })
+
+  it('uses the person settings in private and the group settings in groups', () => {
+    const base = { packName: 'DeadByte.com.br', packPublisher: 'bot de figurinhas' }
+    const preferences = { get: () => ({ autor: 'Sergio', pacote: 'Meu pacote' }) } as unknown as UserPreferencesService
+    const groupConfigs = { get: () => ({ autor: 'Grupo', pacote: undefined }) } as never
+    expect(applyGroupMetadata(base, { isGroup: false, id: 'user@c.us' }, groupConfigs, { preferences, senderId: 'user@c.us' }))
+      .toEqual({ packName: 'Meu pacote', packPublisher: 'Sergio' })
+    expect(applyGroupMetadata(base, { isGroup: true, id: '123@g.us' }, groupConfigs, { preferences, senderId: 'user@c.us' }))
+      .toEqual({ packName: 'DeadByte.com.br', packPublisher: 'Grupo' })
+  })
+
+  it('!mudo rewrites pack and author before resending', async () => {
+    const replyWithStickerAudio = vi.fn()
+    const reapplyMetadata = vi.fn(async () => Buffer.from('webp-with-default-exif'))
+    await muteStickerCommand.run(createContext({
+      body: '!mudo', explicit: true, command: 'mudo',
+      services: {
+        stickers: { reapplyMetadata },
+        rawTargetMessage: { from: 'x', type: 'sticker' },
+        resolveTargetStickerAudio: async () => audioMedia,
+        resolveTargetMedia: async () => ({ buffer: Buffer.from('webp'), mimeType: 'image/webp' }),
+        replyWithStickerAudio
+      }
+    }))
+    expect(reapplyMetadata).toHaveBeenCalledWith(Buffer.from('webp'), expect.objectContaining({ packName: 'DeadByte.com.br' }))
+    expect(replyWithStickerAudio).toHaveBeenCalledWith(Buffer.from('webp-with-default-exif'), null, 'image/webp')
   })
 })
 

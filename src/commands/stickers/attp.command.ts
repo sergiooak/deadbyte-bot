@@ -4,7 +4,7 @@ import { stickerMessages } from '../../messages/sticker.messages.js'
 import { fetchTexasAttp } from '../../services/texas/texas-api.service.js'
 import type { StickerService } from '../../services/stickers/sticker.service.js'
 import { matchesExplicitAlias } from '../../utils/commands.js'
-import { applyGroupMetadata, resolveStickerOptions } from './create-sticker.command.js'
+import { applyChatMetadata, resolveStickerOptions } from './create-sticker.command.js'
 import { reportCommandError } from '../../logging/trace.js'
 
 type AttpServices = {
@@ -47,7 +47,7 @@ export const attpCommand = defineCommand({
       const media = await fetchTexasAttp(text)
       const services = ctx.services as AttpServices
       const { metadata, options } = resolveStickerOptions(ctx.config.commands['sticker.create']?.config)
-      const groupMetadata = applyGroupMetadata(metadata, ctx.chat, services.groupConfigs)
+      const groupMetadata = applyChatMetadata(metadata, ctx)
       const sticker = await services.stickers?.createSticker(media, groupMetadata, { ...options, fit: 'contain' })
       if (!sticker) throw new Error('Sticker service is not available.')
 
