@@ -7,6 +7,7 @@ import { parseCommand } from './parse-command.js'
 import { resolvePermissions } from './resolve-permissions.js'
 import { resolveTargetMessage } from './resolve-target-message.js'
 import type { ReplyableService } from '../services/replyable/replyable.service.js'
+import { createStickerSoundHelpers } from './sticker-sound-context.js'
 
 export type CreateMessageContextOptions = {
   client: WhatsappClientLike
@@ -101,6 +102,20 @@ export async function createMessageContext(
   })
   const permissions = resolvePermissions(options.config, chat, sender)
   const spintax = options.spintax ?? (options.services.spintax as SpintaxService | undefined)
+  // Memoizado: comando e figurinha "esperta" usam a mesma midia sem baixar duas vezes
+  let targetMedia: ReturnType<typeof downloadMessageMedia> | undefined
+  const resolveTargetMedia = () => (targetMedia ??= downloadMessageMedia(target.rawTargetMessage))
+  const sound = createStickerSoundHelpers({
+    client: options.client,
+    config: options.config,
+    services: options.services,
+    spintax,
+    chatId: chat.id,
+    isGroup: chat.isGroup,
+    senderId: sender.id,
+    rawTargetMessage: target.rawTargetMessage,
+    resolveTargetMedia
+  })
 
   return {
     message,
@@ -116,7 +131,12 @@ export async function createMessageContext(
       rawMessage,
       rawChat,
       whatsappClient: options.client,
-      resolveTargetMedia: () => downloadMessageMedia(target.rawTargetMessage),
+      rawTargetMessage: target.rawTargetMessage,
+      resolveTargetMedia,
+      resolveTargetStickerAudio: sound.resolveTargetStickerAudio,
+      shouldKeepAudio: sound.shouldKeepAudio,
+      replyWithStickerAudio: sound.replyWithStickerAudio,
+      replyWithVoice: sound.replyWithVoice,
       resolveTargetContact: async () => {
         const rawContact = target.rawTargetMessage.getContact
           ? await target.rawTargetMessage.getContact()
@@ -191,10 +211,8 @@ export async function createMessageContext(
       }
       await options.client.sendMessage(chat.id, renderedText, renderedOptions)
     },
-    replyWithSticker: async (sticker, mimeType = 'image/webp') => {
-      const media = bufferMediaToWhatsappMedia({ buffer: sticker, mimeType, filename: 'sticker.webp' })
-      await options.client.sendMessage(chat.id, media, { sendMediaAsSticker: true })
-    },
+    // Mantem o som da figurinha alvo, ou do video alvo quando a configuracao permite
+    replyWithSticker: sound.replyWithSticker,
     react: async (emoji) => {
       await rawMessage.react?.(emoji)
     }

@@ -1,21 +1,70 @@
 import { defineCommand, type CommandContext } from '@deadbyte/runtime'
 import { resolveGroupAdminState } from '../../groups/group-admins.js'
-import { GROUP_CONFIG_BOOLEAN_KEYS, GROUP_CONFIG_STRING_KEYS, type GroupConfig, type GroupConfigBooleanKey, type GroupConfigStringKey } from '../../groups/group-config.types.js'
+import {
+  GROUP_CONFIG_BOOLEAN_KEYS,
+  GROUP_CONFIG_OPTIONAL_BOOLEAN_KEYS,
+  GROUP_CONFIG_STRING_KEYS,
+  type GroupConfig,
+  type GroupConfigBooleanKey,
+  type GroupConfigOptionalBooleanKey,
+  type GroupConfigStringKey
+} from '../../groups/group-config.types.js'
 import type { GroupConfigService } from '../../groups/group-config.service.js'
 import { groupMessages } from '../../messages/group.messages.js'
+import { stickerSoundMessages } from '../../messages/sticker-sound.messages.js'
+import type { SoundPreferencesService } from '../../services/stickers/sound-preferences.service.js'
 import { matchesCommandAlias } from '../../utils/commands.js'
 import type { WhatsappChatLike, WhatsappClientLike } from '../../whatsapp/whatsapp-adapter.js'
 
 type GroupConfigCommandServices = {
   groupConfigs?: GroupConfigService
+  soundPreferences?: SoundPreferencesService
   rawChat?: WhatsappChatLike
   whatsappClient?: WhatsappClientLike
 }
 
-const BOOLEAN_SET = new Set<string>(GROUP_CONFIG_BOOLEAN_KEYS)
+type ToggleKey = GroupConfigBooleanKey | GroupConfigOptionalBooleanKey
+
+const TOGGLE_KEYS: readonly ToggleKey[] = [...GROUP_CONFIG_BOOLEAN_KEYS, ...GROUP_CONFIG_OPTIONAL_BOOLEAN_KEYS]
+const BOOLEAN_SET = new Set<string>(TOGGLE_KEYS)
 const STRING_SET = new Set<string>(GROUP_CONFIG_STRING_KEYS)
-const BOOLEAN_OPTIONS = GROUP_CONFIG_BOOLEAN_KEYS.join(', ')
-const STRING_OPTIONS = GROUP_CONFIG_STRING_KEYS.join(', ')
+const BOOLEAN_OPTIONS = TOGGLE_KEYS.join(', ')
+const STRING_OPTIONS = [...GROUP_CONFIG_STRING_KEYS, ...GROUP_CONFIG_OPTIONAL_BOOLEAN_KEYS].join(', ')
+const ON_VALUES = new Set(['on', 'sim', 'ligar', 'ligado', 'ativar', 'true', '1'])
+const OFF_VALUES = new Set(['off', 'nao', 'não', 'desligar', 'desligado', 'desativar', 'false', '0'])
+
+/** Le "on"/"off" (e sinonimos) do `!set som off`. */
+export function parseToggleValue(value: string | undefined): boolean | undefined {
+  const normalized = value?.trim().toLowerCase()
+  if (!normalized) return undefined
+  if (ON_VALUES.has(normalized)) return true
+  if (OFF_VALUES.has(normalized)) return false
+  return undefined
+}
+
+/**
+ * Conversa privada nao tem descricao: so o `som` e configuravel, e vale para a pessoa.
+ * Devolve true quando a mensagem era do privado (tratada aqui).
+ */
+async function handlePrivateToggle(ctx: CommandContext, key: string | undefined, value: boolean | undefined): Promise<boolean> {
+  if (ctx.chat.isGroup) return false
+  if (key !== 'som') {
+    await ctx.reply(stickerSoundMessages.privateOnlySound)
+    return true
+  }
+  if (value === undefined) {
+    await ctx.reply(stickerSoundMessages.soundValueInvalid)
+    return true
+  }
+  const preferences = servicesOf(ctx).soundPreferences
+  if (!preferences) {
+    await ctx.reply(groupMessages.configUnavailable)
+    return true
+  }
+  await preferences.setUserSound(ctx.sender.id, value)
+  await ctx.reply(stickerSoundMessages.privateSoundUpdated(value))
+  return true
+}
 
 function servicesOf(ctx: CommandContext): GroupConfigCommandServices {
   return ctx.services as GroupConfigCommandServices
@@ -51,11 +100,17 @@ function splitArgs(ctx: CommandContext): string[] {
 }
 
 function formatGroupConfig(config: GroupConfig): string {
+  // `som` (opcional) aparece nas opcoes de texto, com "padrao global" quando indefinido
   const enabled = GROUP_CONFIG_BOOLEAN_KEYS.filter((key) => config[key])
   const disabled = GROUP_CONFIG_BOOLEAN_KEYS.filter((key) => !config[key])
-  const textOptions = GROUP_CONFIG_STRING_KEYS
-    .map((key) => `*${key}:* ${config[key] ?? '(padrão global)'}`)
-    .join('\n')
+  const optionalOptions = GROUP_CONFIG_OPTIONAL_BOOLEAN_KEYS.map((key) => {
+    const value = config[key]
+    return `*${key}:* ${value === undefined ? '(padrão global)' : value ? 'ligado' : 'desligado'}`
+  })
+  const textOptions = [
+    ...GROUP_CONFIG_STRING_KEYS.map((key) => `*${key}:* ${config[key] ?? '(padrão global)'}`),
+    ...optionalOptions
+  ].join('\n')
 
   return groupMessages.configSummary(
     enabled.length ? enabled.map((key) => `*${key}*`).join(', ') : '{nenhum|nadinha, emocionante}',
@@ -117,7 +172,7 @@ export const enableGroupConfigCommand = defineCommand({
   ownerOnlyByDefault: false,
   order: 2,
   supports: {
-    private: false,
+    private: true,
     groups: true,
     implicit: false
   },
@@ -126,7 +181,8 @@ export const enableGroupConfigCommand = defineCommand({
     return matchesCommandAlias(ctx, 'group.config-on', enableGroupConfigCommand.aliases)
   },
   async run(ctx) {
-    const key = splitArgs(ctx)[0] as GroupConfigBooleanKey | undefined
+    const key = splitArgs(ctx)[0] as ToggleKey | undefined
+    if (await handlePrivateToggle(ctx, key, true)) return
     if (!key || !BOOLEAN_SET.has(key)) {
       await ctx.reply(groupMessages.booleanOptionInvalid(BOOLEAN_OPTIONS))
       return
@@ -149,7 +205,7 @@ export const disableGroupConfigCommand = defineCommand({
   ownerOnlyByDefault: false,
   order: 3,
   supports: {
-    private: false,
+    private: true,
     groups: true,
     implicit: false
   },
@@ -158,7 +214,8 @@ export const disableGroupConfigCommand = defineCommand({
     return matchesCommandAlias(ctx, 'group.config-off', disableGroupConfigCommand.aliases)
   },
   async run(ctx) {
-    const key = splitArgs(ctx)[0] as GroupConfigBooleanKey | undefined
+    const key = splitArgs(ctx)[0] as ToggleKey | undefined
+    if (await handlePrivateToggle(ctx, key, false)) return
     if (!key || !BOOLEAN_SET.has(key)) {
       await ctx.reply(groupMessages.booleanOptionInvalid(BOOLEAN_OPTIONS))
       return
@@ -181,7 +238,7 @@ export const setGroupConfigCommand = defineCommand({
   ownerOnlyByDefault: false,
   order: 4,
   supports: {
-    private: false,
+    private: true,
     groups: true,
     implicit: false
   },
@@ -191,6 +248,24 @@ export const setGroupConfigCommand = defineCommand({
   },
   async run(ctx) {
     const [rawKey, ...valueParts] = splitArgs(ctx)
+
+    // `!set som off`: liga/desliga tambem pelo !set (no privado vale para a pessoa)
+    if (rawKey && BOOLEAN_SET.has(rawKey)) {
+      const value = parseToggleValue(valueParts[0])
+      if (await handlePrivateToggle(ctx, rawKey, value)) return
+      if (value === undefined) {
+        await ctx.reply(rawKey === 'som' ? stickerSoundMessages.soundValueInvalid : groupMessages.booleanOptionInvalid(BOOLEAN_OPTIONS))
+        return
+      }
+      const toggleKey = rawKey as ToggleKey
+      await updateConfig(ctx, (config) => {
+        config[toggleKey] = value
+        return config
+      })
+      return
+    }
+    if (await handlePrivateToggle(ctx, rawKey, undefined)) return
+
     const key = rawKey as GroupConfigStringKey | undefined
     if (!key || !STRING_SET.has(key)) {
       await ctx.reply(groupMessages.stringOptionInvalid(STRING_OPTIONS))

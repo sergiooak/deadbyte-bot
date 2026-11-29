@@ -1,9 +1,11 @@
 import {
   DEFAULT_GROUP_CONFIG,
   GROUP_CONFIG_BOOLEAN_KEYS,
+  GROUP_CONFIG_OPTIONAL_BOOLEAN_KEYS,
   GROUP_CONFIG_STRING_KEYS,
   type GroupConfig,
   type GroupConfigBooleanKey,
+  type GroupConfigOptionalBooleanKey,
   type GroupConfigStringKey
 } from './group-config.types.js'
 
@@ -14,6 +16,11 @@ const BOOLEAN_ALIASES: Record<string, GroupConfigBooleanKey> = {
   goodbye: 'goodbye',
   sticker: 'sticker',
   autosticker: 'sticker'
+}
+const OPTIONAL_BOOLEAN_ALIASES: Record<string, GroupConfigOptionalBooleanKey> = {
+  som: 'som',
+  sound: 'som',
+  audio: 'som'
 }
 const STRING_ALIASES: Record<string, GroupConfigStringKey> = {
   autor: 'autor',
@@ -64,7 +71,8 @@ export function parseGroupConfigBlock(block: string | undefined): GroupConfig {
     }
 
     const disabled = token.startsWith('-')
-    const key = BOOLEAN_ALIASES[normalizeKey(disabled ? token.slice(1) : token)]
+    const name = normalizeKey(disabled ? token.slice(1) : token)
+    const key = BOOLEAN_ALIASES[name] ?? OPTIONAL_BOOLEAN_ALIASES[name]
     if (key) {
       config[key] = !disabled
     }
@@ -84,6 +92,13 @@ export function serializeGroupConfig(config: GroupConfig): string {
 
   for (const key of GROUP_CONFIG_BOOLEAN_KEYS) {
     tokens.push(merged[key] ? key : `-${key}`)
+  }
+
+  // Opcionais so aparecem quando o grupo escolheu um valor
+  for (const key of GROUP_CONFIG_OPTIONAL_BOOLEAN_KEYS) {
+    if (merged[key] !== undefined) {
+      tokens.push(merged[key] ? key : `-${key}`)
+    }
   }
 
   for (const key of GROUP_CONFIG_STRING_KEYS) {

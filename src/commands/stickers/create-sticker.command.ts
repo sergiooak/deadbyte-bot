@@ -9,12 +9,16 @@ import type { StickerService } from '../../services/stickers/sticker.service.js'
 import { matchesExplicitAlias } from '../../utils/commands.js'
 import type { GroupConfigService } from '../../groups/group-config.service.js'
 import { reportCommandError } from '../../logging/trace.js'
+import { isAudioMessageType } from '../../services/stickers/sticker-sound.js'
+import type { WhatsappMessageLike } from '../../whatsapp/whatsapp-adapter.js'
+import { joinAudioWithQuotedVisual, soundServicesOf } from './sticker-sound.shared.js'
 
 type StickerCommandServices = {
   stickers?: StickerService
   ffmpeg?: FfmpegService
   groupConfigs?: GroupConfigService
   resolveTargetMedia?: () => Promise<BufferMedia | undefined>
+  rawTargetMessage?: WhatsappMessageLike
 }
 
 export function resolveStickerOptions(rawConfig: unknown): {
@@ -118,6 +122,20 @@ export const createStickerCommand = defineCommand({
   },
   async run(ctx) {
     const services = ctx.services as StickerCommandServices
+
+    // !s respondendo a um audio que respondeu a uma figurinha/foto/video: junta os dois
+    if (isAudioMessageType(ctx.targetMessage?.type) && services.rawTargetMessage) {
+      try {
+        if (!(await joinAudioWithQuotedVisual(ctx, soundServicesOf(ctx), services.rawTargetMessage))) {
+          await ctx.reply(stickerMessages.missingCreationMedia)
+        }
+      } catch (error) {
+        reportCommandError(error)
+        await ctx.reply(stickerMessages.creationFailed)
+      }
+      return
+    }
+
     let media: BufferMedia | undefined
     try {
       media = await services.resolveTargetMedia?.()

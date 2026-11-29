@@ -118,8 +118,29 @@ export default defineDeadByteConfig({
         fallbackRenderSizes: [512, 384, 256, 170],
         imageQuality: 80,
         videoQuality: 70,
-        compressionEnabled: true
+        compressionEnabled: true,
+        // Video com audio vira figurinha com som (grupo: !set som off; privado: !set som off)
+        keepAudio: true
       }
+    },
+    'sticker.sound': {
+      enabled: true,
+      aliases: ['som', 'comsom']
+    },
+    'sticker.gemidao': {
+      enabled: true,
+      aliases: ['gemidao']
+    },
+    'sticker.mute': {
+      enabled: true,
+      aliases: ['mudo', 'silencio', 'semsom']
+    },
+    'sticker.voice': {
+      enabled: true,
+      aliases: ['voz', 'fala']
+    },
+    'sticker.autofix': {
+      enabled: true
     },
     'sticker.fit': {
       enabled: true,

@@ -71,12 +71,16 @@ export type WhatsappMessageLike = {
   isStatus?: boolean
   mentionedIds?: Array<string | WhatsappIdLike>
   hasQuotedMsg?: boolean
+  /** Figurinha com som (fork sergiooak/whatsapp-web.js). Sempre false na copia citada. */
+  hasStickerAudio?: boolean
   getChat?: () => Promise<WhatsappChatLike>
   getContact?: () => Promise<WhatsappContactLike>
   getMentions?: () => Promise<WhatsappContactLike[]>
   getQuotedMessage?: () => Promise<WhatsappMessageLike>
   downloadMedia?: () => Promise<WhatsappMediaLike | undefined>
-  delete?: (everyone?: boolean, clearMedia?: boolean) => Promise<unknown>
+  /** Baixa o som de uma figurinha (OGG Opus). Funciona tambem na copia citada. */
+  downloadStickerAudio?: () => Promise<WhatsappMediaLike | undefined>
+  delete?:(everyone?: boolean, clearMedia?: boolean) => Promise<unknown>
   reply?: (text: string, chatId?: string, options?: WhatsappMessageSendOptionsLike) => Promise<unknown>
   react?: (emoji: string) => Promise<unknown>
 }
@@ -96,6 +100,7 @@ export type WhatsappClientLike = {
   cancelPairingCode?: () => Promise<void>
   getContactLidAndPhone?: (userIds: string[]) => Promise<WhatsappLidPhoneLike[]>
   getChatById?: (chatId: string) => Promise<WhatsappChatLike>
+  getMessageById?: (messageId: string) => Promise<WhatsappMessageLike | null>
 }
 
 export type WhatsappGroupNotificationLike = {

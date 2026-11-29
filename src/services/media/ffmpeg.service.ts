@@ -83,6 +83,61 @@ export class FfmpegService {
     }
   }
 
+  /** Diz se a midia tem trilha de audio (video mudo, gif e imagem dao false). */
+  async hasAudioStream(input: Buffer): Promise<boolean> {
+    const dir = await mkdtemp(join(tmpdir(), 'deadbyte-probe-audio-'))
+    const inputPath = join(dir, 'input')
+    await writeFile(inputPath, input)
+    try {
+      return await new Promise((resolve) => {
+        ffmpeg.ffprobe(inputPath, (err, data) => {
+          if (err) return resolve(false)
+          resolve(data.streams.some((s) => s.codec_type === 'audio'))
+        })
+      })
+    } finally {
+      await rm(dir, { force: true, recursive: true })
+    }
+  }
+
+  /**
+   * Figurinha animada + som -> MP4 com audio.
+   * A animacao repete ate o fim do som (a figurinha costuma ser mais curta que o audio).
+   */
+  async webpToMp4WithAudio(webp: Buffer, audio: Buffer): Promise<Buffer> {
+    const dir = await mkdtemp(join(tmpdir(), 'deadbyte-to-mp4-audio-'))
+    const videoPath = join(dir, 'video.mp4')
+    const audioPath = join(dir, 'audio.ogg')
+    const outputPath = join(dir, 'output.mp4')
+
+    try {
+      await writeFile(videoPath, await this.webpToMp4(webp))
+      await writeFile(audioPath, audio)
+
+      await new Promise<void>((resolve, reject) => {
+        ffmpeg()
+          .input(videoPath)
+          .inputOptions(['-stream_loop', '-1'])
+          .input(audioPath)
+          .outputOptions([
+            '-map', '0:v:0',
+            '-map', '1:a:0',
+            '-c:v', 'libx264',
+            '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac',
+            '-shortest',
+            '-movflags', '+faststart'
+          ])
+          .save(outputPath)
+          .on('end', () => resolve())
+          .on('error', (error: Error) => reject(error))
+      })
+      return await readFile(outputPath)
+    } finally {
+      await rm(dir, { force: true, recursive: true })
+    }
+  }
+
   /**
    * Sobrepoem uma imagem de legenda no rodape de um sticker WebP 512x512.
    *
