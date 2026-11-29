@@ -8,13 +8,18 @@ import { StickerCommandConfigSchema, type StickerMetadata, type StickerRenderOpt
 import type { StickerService } from '../../services/stickers/sticker.service.js'
 import { matchesExplicitAlias } from '../../utils/commands.js'
 import type { GroupConfigService } from '../../groups/group-config.service.js'
+import type { UserPreferencesService } from '../../services/users/user-preferences.service.js'
 import { reportCommandError } from '../../logging/trace.js'
+import { isAudioMessageType } from '../../services/stickers/sticker-sound.js'
+import type { WhatsappMessageLike } from '../../whatsapp/whatsapp-adapter.js'
+import { joinAudioWithQuotedVisual, soundServicesOf } from './sticker-sound.shared.js'
 
 type StickerCommandServices = {
   stickers?: StickerService
   ffmpeg?: FfmpegService
   groupConfigs?: GroupConfigService
   resolveTargetMedia?: () => Promise<BufferMedia | undefined>
+  rawTargetMessage?: WhatsappMessageLike
 }
 
 export function resolveStickerOptions(rawConfig: unknown): {
@@ -48,15 +53,43 @@ export function resolveStickerOptions(rawConfig: unknown): {
 export function applyGroupMetadata(
   metadata: StickerMetadata,
   chat: { isGroup: boolean; id: string },
-  groupConfigs?: GroupConfigService
+  groupConfigs?: GroupConfigService,
+  user?: { preferences?: UserPreferencesService; senderId: string }
 ): StickerMetadata {
-  if (!chat.isGroup || !groupConfigs) return metadata
+  // Privado: `!set autor` / `!set pacote` da pessoa
+  if (!chat.isGroup) {
+    const prefs = user?.preferences?.get(user.senderId)
+    if (!prefs) return metadata
+    return {
+      ...metadata,
+      packName: prefs.pacote ?? metadata.packName,
+      packPublisher: prefs.autor ?? metadata.packPublisher
+    }
+  }
+  if (!groupConfigs) return metadata
   const groupConfig = groupConfigs.get(chat.id)
   return {
     ...metadata,
     packName: groupConfig?.pacote ?? metadata.packName,
     packPublisher: groupConfig?.autor ?? metadata.packPublisher
   }
+}
+
+/**
+ * Metadados (pacote/autor) que toda figurinha do bot deve ter: padrao global,
+ * sobrescrito pelo grupo ou, no privado, pela pessoa.
+ */
+export function applyChatMetadata(metadata: StickerMetadata, ctx: CommandContext): StickerMetadata {
+  const services = ctx.services as { groupConfigs?: GroupConfigService; userPreferences?: UserPreferencesService }
+  return applyGroupMetadata(metadata, ctx.chat, services.groupConfigs, {
+    preferences: services.userPreferences,
+    senderId: ctx.sender.id
+  })
+}
+
+/** Metadados padrao do chat, prontos para regravar numa figurinha editada. */
+export function resolveChatStickerMetadata(ctx: CommandContext): StickerMetadata {
+  return applyChatMetadata(resolveStickerOptions(ctx.config.commands['sticker.create']?.config).metadata, ctx)
 }
 
 async function isSquareEnough(media: BufferMedia, squareThreshold: number, ffmpeg?: FfmpegService): Promise<boolean> {
@@ -118,6 +151,20 @@ export const createStickerCommand = defineCommand({
   },
   async run(ctx) {
     const services = ctx.services as StickerCommandServices
+
+    // !s respondendo a um audio que respondeu a uma figurinha/foto/video: junta os dois
+    if (isAudioMessageType(ctx.targetMessage?.type) && services.rawTargetMessage) {
+      try {
+        if (!(await joinAudioWithQuotedVisual(ctx, soundServicesOf(ctx), services.rawTargetMessage))) {
+          await ctx.reply(stickerMessages.missingCreationMedia)
+        }
+      } catch (error) {
+        reportCommandError(error)
+        await ctx.reply(stickerMessages.creationFailed)
+      }
+      return
+    }
+
     let media: BufferMedia | undefined
     try {
       media = await services.resolveTargetMedia?.()
@@ -131,9 +178,23 @@ export const createStickerCommand = defineCommand({
       return
     }
 
+    // Documento de audio (mp3, ogg...) respondendo a figurinha/foto/video vira o som dela
+    if (media.mimeType.startsWith('audio/')) {
+      try {
+        const joined = services.rawTargetMessage
+          ? await joinAudioWithQuotedVisual(ctx, soundServicesOf(ctx), services.rawTargetMessage, media)
+          : false
+        if (!joined) await ctx.reply(stickerMessages.missingCreationMedia)
+      } catch (error) {
+        reportCommandError(error)
+        await ctx.reply(stickerMessages.creationFailed)
+      }
+      return
+    }
+
     try {
       const { metadata, options, squareThreshold } = resolveStickerOptions(ctx.config.commands['sticker.create']?.config)
-      const groupMetadata = applyGroupMetadata(metadata, ctx.chat, services.groupConfigs)
+      const groupMetadata = applyChatMetadata(metadata, ctx)
 
       const caption = resolveCaptionText(ctx)
       const isDocument = DOCUMENT_TYPES.includes(ctx.targetMessage?.type ?? '')

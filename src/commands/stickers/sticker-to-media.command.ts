@@ -9,6 +9,7 @@ import { reportCommandError } from '../../logging/trace.js'
 type StickerToMediaServices = {
   ffmpeg?: FfmpegService
   resolveTargetMedia?: () => Promise<BufferMedia | undefined>
+  resolveTargetStickerAudio?: () => Promise<BufferMedia | undefined>
   replyWithMedia?: (media: BufferMedia) => Promise<void>
 }
 
@@ -56,6 +57,14 @@ export const stickerToMediaCommand = defineCommand({
       // Detecta se o WebP é animado verificando o número de frames (páginas)
       const metadata = await sharp(media.buffer).metadata()
       const isAnimated = (metadata.pages ?? 1) > 1
+
+      // Figurinha com som (animada ou estatica) → MP4 com o audio
+      const stickerAudio = await services.resolveTargetStickerAudio?.().catch(() => undefined)
+      if (stickerAudio && services.ffmpeg) {
+        const mp4Buffer = await services.ffmpeg.webpToMp4WithAudio(media.buffer, stickerAudio.buffer)
+        await services.replyWithMedia?.({ buffer: mp4Buffer, mimeType: 'video/mp4', filename: 'sticker.mp4' })
+        return
+      }
 
       if (isAnimated) {
         // Figurinha animada → MP4

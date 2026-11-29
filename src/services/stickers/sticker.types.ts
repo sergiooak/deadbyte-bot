@@ -32,7 +32,9 @@ export const StickerCommandConfigSchema = z.object({
   fallbackRenderSizes: z.array(z.number().int().positive()).default([512, 384, 256, 170]),
   imageQuality: z.coerce.number().int().min(1).max(100).default(80),
   videoQuality: z.coerce.number().int().min(1).max(100).default(70),
-  compressionEnabled: z.boolean().default(true)
+  compressionEnabled: z.boolean().default(true),
+  /** Video com audio vira figurinha com som. Grupo (`som`) e privado (`!set som`) podem sobrescrever. */
+  keepAudio: z.boolean().default(true)
 })
 
 export type StickerCommandConfig = z.infer<typeof StickerCommandConfigSchema>

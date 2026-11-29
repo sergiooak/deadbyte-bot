@@ -6,7 +6,7 @@ import type { StickerService } from '../../services/stickers/sticker.service.js'
 import type { StickerFit } from '../../services/stickers/sticker.types.js'
 import { overlaySubtitle } from '../../services/stickers/ttp.service.js'
 import { matchesCommandAlias } from '../../utils/commands.js'
-import { applyGroupMetadata, resolveStickerOptions } from './create-sticker.command.js'
+import { applyChatMetadata, resolveStickerOptions } from './create-sticker.command.js'
 import { reportCommandError } from '../../logging/trace.js'
 
 type StickerCommandServices = {
@@ -51,7 +51,7 @@ export async function createAndReplyWithSticker(
   fit: StickerFit
 ): Promise<void> {
   const { metadata, options } = resolveStickerOptions(ctx.config.commands['sticker.create']?.config)
-  const groupMetadata = applyGroupMetadata(metadata, ctx.chat, services.groupConfigs)
+  const groupMetadata = applyChatMetadata(metadata, ctx)
   const sticker = await services.stickers?.createSticker(media, groupMetadata, { ...options, fit })
 
   if (!sticker) {

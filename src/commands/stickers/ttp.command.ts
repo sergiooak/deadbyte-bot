@@ -2,7 +2,7 @@ import { defineCommand, type CommandContext } from '@deadbyte/runtime'
 import { stickerMessages } from '../../messages/sticker.messages.js'
 import { fetchTtp } from '../../services/stickers/ttp.service.js'
 import { matchesCommandAlias } from '../../utils/commands.js'
-import { applyGroupMetadata, resolveStickerOptions } from './create-sticker.command.js'
+import { applyChatMetadata, resolveStickerOptions } from './create-sticker.command.js'
 import type { StickerService } from '../../services/stickers/sticker.service.js'
 import type { GroupConfigService } from '../../groups/group-config.service.js'
 import { reportCommandError } from '../../logging/trace.js'
@@ -89,7 +89,7 @@ export const ttpCommand = defineCommand({
       // Equivalente ao sendMediaAsSticker -> formatToWebpSticker do v3
       const services = ctx.services as TtpServices
       const { metadata, options } = resolveStickerOptions(ctx.config.commands['sticker.create']?.config)
-      const groupMetadata = applyGroupMetadata(metadata, ctx.chat, services.groupConfigs)
+      const groupMetadata = applyChatMetadata(metadata, ctx)
 
       const sticker = await services.stickers?.createSticker(
         { buffer, mimeType },

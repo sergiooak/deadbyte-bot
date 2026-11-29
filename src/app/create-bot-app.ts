@@ -18,6 +18,8 @@ import { StickerRendererService } from '../services/stickers/sticker-renderer.se
 import { StickerService } from '../services/stickers/sticker.service.js'
 import { StickerLyService } from '../services/stickers/sticker-ly.service.js'
 import { ReplyableService } from '../services/replyable/replyable.service.js'
+import { UserPreferencesService } from '../services/users/user-preferences.service.js'
+import { StickerAudioCacheService, cacheStickerAudio } from '../services/stickers/sticker-audio-cache.service.js'
 import { registerReplyableHandlers } from '../services/replyable/register-handlers.js'
 import { SpintaxService } from '../services/text/spintax.service.js'
 import { GroupConfigService } from '../groups/group-config.service.js'
@@ -86,6 +88,8 @@ export function createBotApp(options: {
   const stickerLy = new StickerLyService()
   const replyables = new ReplyableService()
   const checkpoints = new CheckpointStore(join(options.config.sessionPath, 'deadbyte-checkpoint.json'))
+  const userPreferences = new UserPreferencesService(join(options.config.sessionPath, 'deadbyte-user-preferences.json'))
+  const stickerAudioCache = new StickerAudioCacheService(join(options.config.sessionPath, 'sticker-audio-cache'))
   // Ids recentes: evita processar duas vezes a mesma mensagem (evento ao vivo + reprocessamento).
   const recentMessageIds = new Set<string>()
   registerReplyableHandlers(replyables)
@@ -97,6 +101,8 @@ export function createBotApp(options: {
     groupConfigs,
     replyables,
     checkpoints,
+    userPreferences,
+    stickerAudioCache,
     whatsappClient: options.client,
     runtime: state,
     commands: options.bot.commands
@@ -242,6 +248,9 @@ export function createBotApp(options: {
         if (previewContext.chat.isGroup) {
           await groupConfigs.ensureLoaded(previewContext.services.rawChat as WhatsappChatLike)
         }
+
+        // Guarda o som de toda figurinha com som que chega (alimenta o autofix)
+        await cacheStickerAudio(rawMessage, stickerAudioCache)
 
         const isExplicit = previewContext.parsedCommand?.explicit === true
         const normalized = previewContext.parsedCommand?.normalizedName
